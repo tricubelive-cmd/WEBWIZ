@@ -1,0 +1,54 @@
+name: Build WebWiz
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: nuget/setup-nuget@v2
+
+      - name: Restore NuGet packages
+        run: nuget restore native/VCamSampleSource/packages.config -PackagesDirectory native/packages
+
+      - name: Build camera media source DLL
+        run: msbuild native/VCamSampleSource/VCamSampleSource.vcxproj /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143 /p:TargetName=WebWizCamSource
+
+      - name: Build camera launcher
+        working-directory: native/WebWizCam
+        run: cl /nologo /EHsc /MT /O2 WebWizCam.cpp /link /OUT:WebWizCam.exe
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build WebWiz app
+        working-directory: app
+        run: |
+          npm install
+          npx @electron/packager . WebWiz --platform=win32 --arch=x64 --out=../dist --overwrite
+
+      - name: Assemble package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package/cam | Out-Null
+          $dll = Get-ChildItem -Recurse -Filter WebWizCamSource.dll native | Select-Object -First 1
+          if (-not $dll) { throw "WebWizCamSource.dll was not built" }
+          Copy-Item $dll.FullName package/cam/
+          Copy-Item native/WebWizCam/WebWizCam.exe package/cam/
+          Copy-Item -Recurse dist/WebWiz-win32-x64 package/app
+          Copy-Item installer/Install.bat, installer/Uninstall.bat package/
+          Copy-Item native/LICENSE-VCamSample.txt package/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WebWiz-Windows
+          path: package
