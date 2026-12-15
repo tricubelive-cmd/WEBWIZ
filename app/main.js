@@ -29,7 +29,7 @@ function createOutput() {
 
 function createControl() {
   ctrl = new BrowserWindow({
-    width: 560, height: 470, resizable: false,
+    width: 560, height: 580, resizable: false,
     title: 'WebWiz',
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js') }
@@ -125,3 +125,33 @@ ipcMain.handle('ontop', (_, v) => { if (out) out.setAlwaysOnTop(v); });
 ipcMain.handle('cam-start', () => cam.start(() => out));
 ipcMain.handle('cam-stop', () => { cam.stop(); return { ok: true, msg: 'Camera stopped.' }; });
 app.on('before-quit', () => cam.stop());
+
+// ---- Audio output routing (e.g. to VB-Cable) ----
+let sinkId = null;
+
+async function applySink(wc) {
+  if (sinkId === null) return;
+  try {
+    await wc.executeJavaScript(`document.querySelectorAll('video,audio').forEach(v=>{ if(v.sinkId!==${JSON.stringify(sinkId)}) v.setSinkId(${JSON.stringify(sinkId)}).catch(()=>{}); })`);
+  } catch (e) {}
+}
+setInterval(() => { if (out && !out.isDestroyed()) applySink(out.webContents); }, 2000);
+
+ipcMain.handle('audio-list', async () => {
+  if (!out || out.isDestroyed()) return { ok: false, msg: 'Play a video first, then press Refresh.', devices: [] };
+  try {
+    const devices = await out.webContents.executeJavaScript(`(async()=>{
+      try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop());}catch(e){}
+      const d=await navigator.mediaDevices.enumerateDevices();
+      return d.filter(x=>x.kind==='audiooutput').map(x=>({id:x.deviceId,label:x.label||x.deviceId}));
+    })()`);
+    return { ok: true, msg: devices.length + ' audio devices found', devices };
+  } catch (e) {
+    return { ok: false, msg: 'Play a video first, then press Refresh.', devices: [] };
+  }
+});
+ipcMain.handle('audio-set', async (_, id) => {
+  sinkId = id;
+  if (out && !out.isDestroyed()) await applySink(out.webContents);
+  return { ok: true };
+});

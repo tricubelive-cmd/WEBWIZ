@@ -27,6 +27,12 @@ small{color:#999}
 <label><input type="checkbox" onchange="api.ontop(this.checked)"> Always on top</label>
 </div>
 <div style="margin-top:16px;padding-top:12px;border-top:1px solid #444">
+<b>Audio Output</b> <small>(send sound to a device, e.g. CABLE Input)</small><br>
+<select id="aud" style="width:75%;margin-top:6px;padding:6px" onchange="api.audioSet(this.value)"><option value="">Default device</option></select>
+<button class="g" onclick="loadAud()">Refresh</button>
+<div id="amsg" style="margin-top:6px;font-size:13px;color:#ccc"></div>
+</div>
+<div style="margin-top:16px;padding-top:12px;border-top:1px solid #444">
 <b>Virtual Camera</b><br>
 <button onclick="cam(true)">Start Camera</button>
 <button class="r" onclick="cam(false)">Stop Camera</button>
@@ -37,6 +43,7 @@ small{color:#999}
 <script>
 const u=document.getElementById('u'),m=document.getElementById('msg');
 async function go(){const r=await api.play(u.value,document.getElementById('mode').value);m.style.color=r.ok?'#8fd18f':'#ff8080';m.textContent=r.msg}
+async function loadAud(){const s=document.getElementById('aud'),a=document.getElementById('amsg');const cur=s.value;const r=await api.audioList();a.textContent=r.msg;if(!r.ok)return;s.innerHTML='<option value="">Default device</option>';r.devices.forEach(d=>{if(d.id==='default'||d.id==='communications')return;const o=document.createElement('option');o.value=d.id;o.textContent=d.label;s.appendChild(o)});s.value=cur}
 async function cam(on){const c=document.getElementById('cmsg');c.textContent='Please wait...';const r=on?await api.camStart():await api.camStop();c.style.color=r.ok?'#8fd18f':'#ff8080';c.textContent=r.msg}
 u.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
 </script>
