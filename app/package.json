@@ -1,0 +1,10 @@
+{
+  "name": "webwiz",
+  "productName": "WebWiz",
+  "version": "1.0.0",
+  "main": "main.js",
+  "devDependencies": {
+    "electron": "45.7.0",
+    "@electron/packager": "20.3.1"
+  }
+}
