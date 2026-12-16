@@ -114,7 +114,7 @@ async function previewLoop() {
         }
       }
     } catch (e) {}
-    await sleep(150);
+    await sleep(80);
   }
 }
 
@@ -210,3 +210,28 @@ ipcMain.handle('theme', (_, t) => {
   nativeTheme.themeSource = dark ? 'dark' : 'light';
   if (win && !win.isDestroyed()) win.setBackgroundColor(dark ? '#150f26' : '#f5f3fb');
 });
+
+// ---- Mouse from the WebWiz preview -> hidden player (x,y are 0..1 inside the preview) ----
+ipcMain.on('mouse', (_, e) => {
+  if (!player || player.isDestroyed() || !e) return;
+  const x = Math.max(0, Math.min(1279, Math.round((e.x || 0) * 1280)));
+  const y = Math.max(0, Math.min(719, Math.round((e.y || 0) * 720)));
+  const wc = player.webContents;
+  const button = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left';
+  try {
+    if (e.type === 'move') wc.sendInputEvent({ type: 'mouseMove', x, y });
+    else if (e.type === 'down') { wc.sendInputEvent({ type: 'mouseMove', x, y }); wc.sendInputEvent({ type: 'mouseDown', x, y, button, clickCount: 1 }); }
+    else if (e.type === 'up') wc.sendInputEvent({ type: 'mouseUp', x, y, button, clickCount: 1 });
+    else if (e.type === 'wheel') wc.sendInputEvent({ type: 'mouseWheel', x, y, deltaX: -(e.dx || 0), deltaY: -(e.dy || 0) });
+    else if (e.type === 'leave') wc.sendInputEvent({ type: 'mouseLeave', x, y });
+  } catch (err) {}
+});
+
+// ---- Auto-click the "Skip ad" button when YouTube shows one ----
+setInterval(() => {
+  if (!player || player.isDestroyed()) return;
+  player.webContents.executeJavaScript(`(function(){
+    var b=document.querySelector('.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button-container button');
+    if(b) b.click();
+  })()`).catch(() => {});
+}, 1000);
