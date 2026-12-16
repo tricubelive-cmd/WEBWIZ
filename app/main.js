@@ -91,7 +91,7 @@ function createPlayer() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 640, height: 630, useContentSize: true,
+    width: 640, height: 690, useContentSize: true,
     icon: path.join(__dirname, 'icon.ico'),
     resizable: false, maximizable: false, title: 'WebWiz',
     backgroundColor: '#f5f3fb',
@@ -202,8 +202,21 @@ ipcMain.handle('audio-set', async (_, id) => {
   return { ok: true };
 });
 
-ipcMain.handle('cam-start', () => cam.start(() => player));
-ipcMain.handle('cam-stop', () => { cam.stop(); return { ok: true, msg: 'Camera stopped.' }; });
+const RESOLUTIONS = ['640x360', '854x480', '1280x720', '1920x1080'];
+function setPlayerSize(w, h) {
+  if (player && !player.isDestroyed()) player.setBounds({ x: 30000, y: 30000, width: w, height: h });
+}
+ipcMain.handle('cam-start', async (_, res) => {
+  if (!RESOLUTIONS.includes(res)) res = '1280x720';
+  const [w, h] = res.split('x').map(Number);
+  setPlayerSize(w, h);
+  const r = await cam.start(() => player, { w, h }, () => {
+    if (win && !win.isDestroyed()) win.webContents.send('cam-state', false);
+  });
+  if (!r.ok) setPlayerSize(1280, 720);
+  return r;
+});
+ipcMain.handle('cam-stop', () => { cam.stop(); setPlayerSize(1280, 720); return { ok: true, msg: 'Camera stopped.' }; });
 
 ipcMain.handle('theme', (_, t) => {
   const dark = t === 'dark';
@@ -214,8 +227,9 @@ ipcMain.handle('theme', (_, t) => {
 // ---- Mouse from the WebWiz preview -> hidden player (x,y are 0..1 inside the preview) ----
 ipcMain.on('mouse', (_, e) => {
   if (!player || player.isDestroyed() || !e) return;
-  const x = Math.max(0, Math.min(1279, Math.round((e.x || 0) * 1280)));
-  const y = Math.max(0, Math.min(719, Math.round((e.y || 0) * 720)));
+  const [cw, ch] = player.getContentSize();
+  const x = Math.max(0, Math.min(cw - 1, Math.round((e.x || 0) * cw)));
+  const y = Math.max(0, Math.min(ch - 1, Math.round((e.y || 0) * ch)));
   const wc = player.webContents;
   const button = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left';
   try {

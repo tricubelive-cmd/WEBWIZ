@@ -13,6 +13,8 @@ button{height:40px;padding:0 18px;border-radius:6px;font-size:14px;font-weight:6
 button.p{background:var(--primary);color:#fff;border:0}
 button.go{background:#17794a;color:#fff;border:0}
 button.no{background:#b3261e;color:#fff;border:0}
+button:disabled{opacity:.4;cursor:not-allowed}
+select:disabled{opacity:.5;cursor:not-allowed}
 button.sm{height:24px;padding:0 10px;font-size:12px;font-weight:600}
 #preview{width:598px;height:336px;background:#1a1033;border-radius:8px;overflow:hidden;flex:none;position:relative;border:1px solid var(--line)}
 #pv{width:100%;height:100%;object-fit:contain;display:block;cursor:pointer;user-select:none;-webkit-user-drag:none}
@@ -38,10 +40,20 @@ button.sm{height:24px;padding:0 10px;font-size:12px;font-weight:600}
   <button onclick="loadAud(false)">Refresh</button>
   <label style="height:40px;display:flex;align-items:center;gap:6px"><input type="checkbox" onchange="mon(this.checked)"> Hear on this PC</label>
 </div>
+<div class="row" style="align-items:center">
+  <label class="l" for="res" style="margin:0;white-space:nowrap">Output resolution</label>
+  <select id="res" style="width:200px" onchange="try{localStorage.setItem('ww-res',this.value)}catch(e){}">
+    <option value="640x360">360p (640 x 360)</option>
+    <option value="854x480">480p (854 x 480)</option>
+    <option value="1280x720" selected>720p (1280 x 720)</option>
+    <option value="1920x1080">1080p (1920 x 1080)</option>
+  </select>
+  <span id="rnote" style="font-size:12px;color:var(--muted)">Applies when you press Start Camera</span>
+</div>
 <div class="foot">
   <div><div style="font-size:13px;font-weight:600"><span id="dot"></span><span id="cs">Camera off</span></div>
   <div id="note">Select "WebWiz Camera" as video and "CABLE Output" as audio in your other app</div></div>
-  <div class="row" style="flex:none"><button class="go" onclick="cam(true)">Start Camera</button><button class="no" onclick="cam(false)">Stop</button></div>
+  <div class="row" style="flex:none"><button class="go" id="bstart" onclick="cam(true)">Start Camera</button><button class="no" id="bstop" onclick="cam(false)" disabled>Stop</button></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -65,14 +77,22 @@ async function loadAud(auto){
   else if(!picked){const o=[...s.options].find(o=>/^CABLE Input/i.test(o.textContent));if(o){s.value=o.value;picked=true;api.audioSet(o.value)}}
   if(!auto)note(r.msg)
 }
+function setCamUI(on){
+  $('bstart').disabled=on;$('bstop').disabled=!on;$('res').disabled=on;
+  $('rnote').textContent=on?'Stop the camera to change the resolution':'Applies when you press Start Camera';
+  $('dot').style.background=on?'#2fbf71':'#8a93a8';
+  $('cs').textContent=on?'Camera on: WebWiz Camera ('+$('res').value.replace('x',' x ')+')':'Camera off';
+}
 async function cam(on){
   note('Please wait...');
-  const r=on?await api.camStart():await api.camStop();
-  $('dot').style.background=(on&&r.ok)?'#2fbf71':'#8a93a8';
-  $('cs').textContent=(on&&r.ok)?'Camera on: WebWiz Camera':'Camera off';
+  $('bstart').disabled=true;$('bstop').disabled=true;
+  const r=on?await api.camStart($('res').value):await api.camStop();
+  setCamUI(on&&r.ok);
   note(r.msg,r.ok);
 }
-
+api.onCamState(s=>{setCamUI(s);if(!s)note('Camera stopped unexpectedly. Press Start Camera to try again.',false)});
+try{const sr=localStorage.getItem('ww-res');if(sr)$('res').value=sr}catch(e){}
+setCamUI(false);
 // forward mouse from the preview to the player
 (function(){
   const img=$('pv');let last=0;

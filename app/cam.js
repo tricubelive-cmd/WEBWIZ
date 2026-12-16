@@ -3,14 +3,15 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const W = 1280, H = 720, HDR = 32;
+let W = 1280, H = 720;
+const HDR = 32;
 const DATA_DIR = 'C:\\ProgramData\\WebWiz';
 const FRAME_FILE = path.join(DATA_DIR, 'frame.bin');
 const CAM_EXE = 'C:\\WebWiz\\cam\\WebWizCam.exe';
 const MAGIC = 0x5A495757;
 
 let child = null, running = false, fd = null, seq = 0;
-const frameBuf = Buffer.alloc(HDR + W * H * 4 + 4);
+let frameBuf = Buffer.alloc(HDR + W * H * 4 + 4);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function composeFrame(img) {
@@ -59,12 +60,17 @@ async function loop(getWin) {
   }
 }
 
-function start(getWin) {
+function start(getWin, res, onExit) {
   return new Promise(resolve => {
     if (running) return resolve({ ok: true, msg: 'Camera already running' });
     if (!fs.existsSync(CAM_EXE) || !fs.existsSync(DATA_DIR)) {
       return resolve({ ok: false, msg: 'Camera is not installed. Run Install.bat as administrator first.' });
     }
+    try {
+      W = (res && res.w) || 1280; H = (res && res.h) || 720;
+      frameBuf = Buffer.alloc(HDR + W * H * 4 + 4);
+      fs.writeFileSync(path.join(DATA_DIR, 'config.txt'), W + 'x' + H); // read by the camera when it starts
+    } catch (e) { return resolve({ ok: false, msg: 'Cannot write camera settings: ' + e.message }); }
     try { fd = fs.openSync(FRAME_FILE, fs.existsSync(FRAME_FILE) ? 'r+' : 'w+'); }
     catch (e) { return resolve({ ok: false, msg: 'Cannot open frame file: ' + e.message }); }
 
@@ -88,7 +94,7 @@ function start(getWin) {
       }
     });
     child.on('error', e => { clearTimeout(timer); stop(); finish({ ok: false, msg: 'Cannot run camera: ' + e.message }); });
-    child.on('exit', () => { if (running) { running = false; } child = null; finish({ ok: false, msg: 'Camera process exited.' }); });
+    child.on('exit', () => { const was = running; running = false; child = null; finish({ ok: false, msg: 'Camera process exited.' }); if (was && onExit) onExit(); });
   });
 }
 
