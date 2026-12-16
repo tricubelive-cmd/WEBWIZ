@@ -23,6 +23,8 @@ static int Fail(const char* step, HRESULT hr)
 
 int wmain()
 {
+	// keep the frame file in the cache instead of flushing it to disk all the time
+	SetFileAttributesW(L"C:\\ProgramData\\WebWiz\\frame.bin", FILE_ATTRIBUTE_TEMPORARY);
 	HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 	if (FAILED(hr)) return Fail("CoInitializeEx", hr);
 	hr = MFStartup(MF_VERSION);
