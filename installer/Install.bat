@@ -20,7 +20,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('CommonDesktopDirectory')+'\WebWiz.lnk'); $s.TargetPath='C:\WebWiz\app\WebWiz.exe'; $s.WorkingDirectory='C:\WebWiz\app'; $s.Save()"
+powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('CommonDesktopDirectory')+'\WebWiz.lnk'); $s.TargetPath='C:\WebWiz\app\WebWiz.exe'; $s.WorkingDirectory='C:\WebWiz\app'; $s.IconLocation='C:\WebWiz\app\resources\app\icon.ico'; $s.Save()"
 echo.
 echo Done. Open WebWiz from the desktop shortcut.
 pause
