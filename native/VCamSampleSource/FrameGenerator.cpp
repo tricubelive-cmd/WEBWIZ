@@ -8,19 +8,20 @@
 
 // ---- WebWiz: frames are written by the WebWiz app into this file ----
 #define WW_FILE L"C:\\ProgramData\\WebWiz\\frame.bin"
-#define WW_W 1280
-#define WW_H 720
 #define WW_HDR 32
 #define WW_MAGIC 0x5A495757
 
 // returns 0 = no signal, 1 = new frame in _shared, 2 = torn read (reuse last bitmap)
 int FrameGenerator::ReadSharedFrame()
 {
+	if (_width == 0 || _height == 0)
+		return 0;
+
 	HANDLE h = CreateFileW(WW_FILE, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
 	if (h == INVALID_HANDLE_VALUE)
 		return 0;
 
-	const DWORD pixels = WW_W * WW_H * 4;
+	const DWORD pixels = _width * _height * 4;
 	const DWORD total = WW_HDR + pixels + 4;
 	_shared.resize(total);
 	DWORD got = 0;
@@ -30,7 +31,7 @@ int FrameGenerator::ReadSharedFrame()
 		return 0;
 
 	const UINT32* p = (const UINT32*)_shared.data();
-	if (p[0] != WW_MAGIC || p[1] != WW_W || p[2] != WW_H)
+	if (p[0] != WW_MAGIC || p[1] != _width || p[2] != _height)
 		return 0;
 
 	UINT32 seqA = p[3];
@@ -181,7 +182,7 @@ HRESULT FrameGenerator::Generate(IMFSample* sample, REFGUID format, IMFSample** 
 		{
 			auto props = D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
 			_lastBitmap.reset();
-			_renderTarget->CreateBitmap(D2D1::SizeU(WW_W, WW_H), _shared.data() + WW_HDR, WW_W * 4, props, &_lastBitmap);
+			_renderTarget->CreateBitmap(D2D1::SizeU(_width, _height), _shared.data() + WW_HDR, _width * 4, props, &_lastBitmap);
 		}
 		else if (state == 0)
 		{

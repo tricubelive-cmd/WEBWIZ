@@ -7,11 +7,31 @@
 #include "MediaStream.h"
 #include "MediaSource.h"
 
+#include <stdio.h>
+
+// WebWiz: output size is chosen in the WebWiz app and written to this file before the camera starts
+static void WebWizLoadRes(UINT* w, UINT* h)
+{
+	*w = 1280; *h = 720;
+	HANDLE f = CreateFileW(L"C:\\ProgramData\\WebWiz\\config.txt", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (f == INVALID_HANDLE_VALUE) return;
+	char buf[32] = {};
+	DWORD got = 0;
+	ReadFile(f, buf, sizeof(buf) - 1, &got, nullptr);
+	CloseHandle(f);
+	unsigned a = 0, b = 0;
+	if (sscanf_s(buf, "%ux%u", &a, &b) == 2 && a >= 320 && a <= 1920 && b >= 180 && b <= 1080 && (a % 2) == 0 && (b % 2) == 0)
+	{
+		*w = a; *h = b;
+	}
+}
+
 HRESULT MediaStream::Initialize(IMFMediaSource* source, int index)
 {
 	RETURN_HR_IF_NULL(E_POINTER, source);
 	_source = source;
 	_index = index;
+	WebWizLoadRes(&_ww, &_wh);
 
 	RETURN_IF_FAILED(SetGUID(MF_DEVICESTREAM_STREAM_CATEGORY, PINNAME_VIDEO_CAPTURE));
 	RETURN_IF_FAILED(SetUINT32(MF_DEVICESTREAM_STREAM_ID, index));
@@ -23,8 +43,8 @@ HRESULT MediaStream::Initialize(IMFMediaSource* source, int index)
 	// set 1 here to force RGB32 only
 	auto types = wil::make_unique_cotaskmem_array<wil::com_ptr_nothrow<IMFMediaType>>(2);
 
-#define NUM_IMAGE_COLS 1280 // 640
-#define NUM_IMAGE_ROWS 720
+#define NUM_IMAGE_COLS _ww
+#define NUM_IMAGE_ROWS _wh
 
 	wil::com_ptr_nothrow<IMFMediaType> rgbType;
 	RETURN_IF_FAILED(MFCreateMediaType(&rgbType));

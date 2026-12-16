@@ -51,6 +51,8 @@ private:
 	winrt::slim_mutex  _lock;
 	MF_STREAM_STATE _state;
 	FrameGenerator _generator;
+	UINT _ww = 1280; // WebWiz output size (read from config at start)
+	UINT _wh = 720;
 	GUID _format;
 	wil::com_ptr_nothrow<IMFStreamDescriptor> _descriptor;
 	wil::com_ptr_nothrow<IMFMediaEventQueue> _queue;
