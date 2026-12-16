@@ -1,8 +1,19 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu } = require('electron');
 const path = require('path');
 const cam = require('./cam');
 
-let ctrl, out;
+// keep the hidden player rendering even though it is off-screen
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+
+let win = null, player = null;
+let watchMode = false, sinkId = null, monitor = false;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const BLANK = 'data:text/html;charset=utf-8,' + encodeURIComponent(
+  '<body style="margin:0;background:#0c1220;color:#d6deef;font-family:Segoe UI,Arial;display:flex;align-items:center;justify-content:center;height:100vh;text-align:center">' +
+  '<div><div style="font-size:64px;font-weight:700">WebWiz</div><div style="font-size:24px;margin-top:10px;color:#aebbd6">Paste a YouTube link and press Play</div></div></body>');
 
 function parseId(input) {
   input = (input || '').trim();
@@ -13,34 +24,6 @@ function parseId(input) {
   if (/^[\w-]{11}$/.test(input)) return input;
   return null;
 }
-
-function createOutput() {
-  out = new BrowserWindow({
-    width: 1280, height: 720, useContentSize: true,
-    title: 'WebWiz Output',
-    backgroundColor: '#000000',
-    autoHideMenuBar: true,
-    webPreferences: { autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false }
-  });
-  out.setMenuBarVisibility(false);
-  out.loadURL('data:text/html,<body style="background:#000;margin:0"></body>');
-  out.on('closed', () => { out = null; });
-}
-
-function createControl() {
-  ctrl = new BrowserWindow({
-    width: 560, height: 580, resizable: false,
-    title: 'WebWiz',
-    autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.js') }
-  });
-  ctrl.loadFile('control.html');
-  ctrl.on('closed', () => app.quit());
-}
-
-app.whenReady().then(() => { createOutput(); createControl(); });
-
-const BLANK = 'data:text/html,<body style="background:#000;margin:0"></body>';
 
 const CLEAN_CSS = `
   html,body{overflow:hidden!important;background:#000!important}
@@ -65,82 +48,136 @@ async function applyClean(wc) {
   } catch (e) {}
 }
 
-let watchMode = false;
-function attachClean(wc) {
-  if (wc.__cleanAttached) return;
-  wc.__cleanAttached = true;
-  const run = () => { if (watchMode) applyClean(wc); };
+// Routes the video's sound to the chosen device (e.g. CABLE Input, which feeds the virtual camera)
+// and, only when "Hear on this PC" is on, plays a copy on the Windows default speakers.
+async function applyAudio(wc) {
+  try {
+    await wc.executeJavaScript(`(function(sink, mon){
+      document.querySelectorAll('video,audio').forEach(function(v){ if(sink!==null && v.sinkId!==sink) v.setSinkId(sink).catch(function(){}); });
+      var v=document.querySelector('video'), m=window.__wwMon;
+      if(!mon){ if(m){ try{m.a.pause(); m.a.srcObject=null;}catch(e){} window.__wwMon=null; } return; }
+      if(!v) return;
+      if(m && m.v!==v){ try{m.a.pause(); m.a.srcObject=null;}catch(e){} m=null; window.__wwMon=null; }
+      if(!m){
+        try{
+          var s=v.captureStream(); var a=new Audio(); a.srcObject=s;
+          if(a.setSinkId) a.setSinkId('').catch(function(){});
+          a.play().catch(function(){});
+          window.__wwMon={a:a,v:v};
+        }catch(e){}
+      } else if(m.a.paused){ m.a.play().catch(function(){}); }
+    })(${JSON.stringify(sinkId)}, ${monitor ? 'true' : 'false'})`);
+  } catch (e) {}
+}
+
+function createPlayer() {
+  // Hidden 1280x720 player placed far outside any monitor; WebWiz captures its frames.
+  player = new BrowserWindow({
+    x: 30000, y: 30000, width: 1280, height: 720, useContentSize: true,
+    frame: false, skipTaskbar: true, focusable: false, show: false,
+    resizable: false, backgroundColor: '#000000',
+    webPreferences: { autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false }
+  });
+  player.setMenuBarVisibility(false);
+  const wc = player.webContents;
+  const run = () => { if (watchMode) applyClean(wc); applyAudio(wc); };
   wc.on('did-finish-load', run);
   wc.on('did-navigate-in-page', run);
-  setInterval(() => { if (watchMode && out && !out.isDestroyed()) applyClean(wc); }, 4000);
+  player.showInactive();
+  player.setBounds({ x: 30000, y: 30000, width: 1280, height: 720 });
+  wc.loadURL(BLANK);
+  player.on('closed', () => { player = null; });
 }
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 640, height: 620, useContentSize: true,
+    resizable: false, maximizable: false, title: 'WebWiz',
+    backgroundColor: '#f3f5f9',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false }
+  });
+  win.setMenuBarVisibility(false);
+  win.loadFile('control.html');
+  win.on('closed', () => { win = null; cam.stop(); app.quit(); });
+}
+
+async function previewLoop() {
+  while (true) {
+    try {
+      if (player && !player.isDestroyed() && win && !win.isDestroyed()) {
+        const img = await player.webContents.capturePage();
+        const s = img.getSize();
+        if (s.width > 0 && s.height > 0) {
+          const r = img.resize({ width: 598, height: Math.max(1, Math.round(598 * s.height / s.width)), quality: 'good' });
+          win.webContents.send('preview', 'data:image/jpeg;base64,' + r.toJPEG(70).toString('base64'));
+        }
+      }
+    } catch (e) {}
+    await sleep(150);
+  }
+}
+
+app.whenReady().then(() => {
+  Menu.setApplicationMenu(null);
+  createPlayer();
+  createWindow();
+  previewLoop();
+  setInterval(() => { if (player && !player.isDestroyed()) applyAudio(player.webContents); }, 2000);
+  setInterval(() => { if (player && !player.isDestroyed() && watchMode) applyClean(player.webContents); }, 4000);
+});
+app.on('window-all-closed', () => app.quit());
+app.on('before-quit', () => cam.stop());
 
 function loadWatch(target) {
   watchMode = true;
-  attachClean(out.webContents);
-  out.loadURL(target);
+  player.webContents.loadURL(target).catch(() => {});
 }
 
-ipcMain.handle('play', async (_, url, mode) => {
+ipcMain.handle('play', async (_, url) => {
   url = (url || '').trim();
   if (!/^https?:\/\/|^[\w-]{11}$/.test(url)) return { ok: false, msg: 'Not a valid YouTube link' };
-  if (!out) createOutput();
+  if (!player || player.isDestroyed()) createPlayer();
   const id = parseId(url);
-  mode = mode || 'auto';
 
-  // channel live links etc. (no video id)
   if (!id) {
     if (!/youtube\.com|youtu\.be/.test(url)) return { ok: false, msg: 'Not a valid YouTube link' };
     loadWatch(url);
-    return { ok: true, msg: 'Watch page mode: ' + url };
+    return { ok: true, msg: 'Playing (watch page)' };
   }
-
-  const watchUrl = 'https://www.youtube.com/watch?v=' + id;
-  if (mode === 'watch') { loadWatch(watchUrl); return { ok: true, msg: 'Watch mode: ' + id }; }
 
   watchMode = false;
-  out.loadURL(`https://www.youtube.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&playsinline=1`,
+  const wc = player.webContents;
+  wc.loadURL(`https://www.youtube.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&playsinline=1`,
     { httpReferrer: 'https://www.youtube.com/' }).catch(() => {});
 
-  if (mode === 'auto') {
-    // after a few seconds, check whether embed shows an error; if so, fall back to watch page
-    const wc = out.webContents;
-    setTimeout(async () => {
-      try {
-        if (!out || out.isDestroyed()) return;
-        const bad = await wc.executeJavaScript(
-          `!!(document.querySelector('.ytp-error')||document.querySelector('.ytp-error-content-wrap'))`);
-        if (bad) loadWatch(watchUrl);
-      } catch (e) { loadWatch(watchUrl); }
-    }, 3500);
-  }
-  return { ok: true, msg: 'Playing: ' + id + ' (' + mode + ')' };
+  // if embedding is blocked (many live streams), fall back to the normal watch page
+  setTimeout(async () => {
+    try {
+      if (!player || player.isDestroyed()) return;
+      const bad = await wc.executeJavaScript(
+        `!!(document.querySelector('.ytp-error')||document.querySelector('.ytp-error-content-wrap'))`);
+      if (bad) loadWatch('https://www.youtube.com/watch?v=' + id);
+    } catch (e) { loadWatch('https://www.youtube.com/watch?v=' + id); }
+  }, 3500);
+  return { ok: true, msg: 'Playing: ' + id };
 });
-ipcMain.handle('stop', () => { watchMode = false; if (out) out.loadURL(BLANK); });
-ipcMain.handle('size', (_, w, h) => { if (out) { out.setFullScreen(false); out.setContentSize(w, h); } });
-ipcMain.handle('fullscreen', () => { if (out) out.setFullScreen(!out.isFullScreen()); });
-ipcMain.handle('mute', (_, m) => { if (out) out.webContents.setAudioMuted(m); });
-ipcMain.handle('ontop', (_, v) => { if (out) out.setAlwaysOnTop(v); });
 
-ipcMain.handle('cam-start', () => cam.start(() => out));
-ipcMain.handle('cam-stop', () => { cam.stop(); return { ok: true, msg: 'Camera stopped.' }; });
-app.on('before-quit', () => cam.stop());
+ipcMain.handle('stop', () => {
+  watchMode = false;
+  if (player && !player.isDestroyed()) player.webContents.loadURL(BLANK);
+  return { ok: true, msg: 'Stopped' };
+});
 
-// ---- Audio output routing (e.g. to VB-Cable) ----
-let sinkId = null;
-
-async function applySink(wc) {
-  if (sinkId === null) return;
-  try {
-    await wc.executeJavaScript(`document.querySelectorAll('video,audio').forEach(v=>{ if(v.sinkId!==${JSON.stringify(sinkId)}) v.setSinkId(${JSON.stringify(sinkId)}).catch(()=>{}); })`);
-  } catch (e) {}
-}
-setInterval(() => { if (out && !out.isDestroyed()) applySink(out.webContents); }, 2000);
+ipcMain.handle('monitor', async (_, on) => {
+  monitor = !!on;
+  if (player && !player.isDestroyed()) await applyAudio(player.webContents);
+  return { ok: true };
+});
 
 ipcMain.handle('audio-list', async () => {
-  if (!out || out.isDestroyed()) return { ok: false, msg: 'Play a video first, then press Refresh.', devices: [] };
+  if (!player || player.isDestroyed()) return { ok: false, msg: 'Play a video first, then press Refresh.', devices: [] };
   try {
-    const devices = await out.webContents.executeJavaScript(`(async()=>{
+    const devices = await player.webContents.executeJavaScript(`(async()=>{
       try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop());}catch(e){}
       const d=await navigator.mediaDevices.enumerateDevices();
       return d.filter(x=>x.kind==='audiooutput').map(x=>({id:x.deviceId,label:x.label||x.deviceId}));
@@ -150,8 +187,12 @@ ipcMain.handle('audio-list', async () => {
     return { ok: false, msg: 'Play a video first, then press Refresh.', devices: [] };
   }
 });
+
 ipcMain.handle('audio-set', async (_, id) => {
   sinkId = id;
-  if (out && !out.isDestroyed()) await applySink(out.webContents);
+  if (player && !player.isDestroyed()) await applyAudio(player.webContents);
   return { ok: true };
 });
+
+ipcMain.handle('cam-start', () => cam.start(() => player));
+ipcMain.handle('cam-stop', () => { cam.stop(); return { ok: true, msg: 'Camera stopped.' }; });

@@ -1,13 +1,11 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('api', {
-  play: (u, m) => ipcRenderer.invoke('play', u, m),
+  play: u => ipcRenderer.invoke('play', u),
   stop: () => ipcRenderer.invoke('stop'),
-  size: (w, h) => ipcRenderer.invoke('size', w, h),
-  fullscreen: () => ipcRenderer.invoke('fullscreen'),
-  mute: m => ipcRenderer.invoke('mute', m),
-  ontop: v => ipcRenderer.invoke('ontop', v),
+  monitor: m => ipcRenderer.invoke('monitor', m),
   audioList: () => ipcRenderer.invoke('audio-list'),
   audioSet: id => ipcRenderer.invoke('audio-set', id),
   camStart: () => ipcRenderer.invoke('cam-start'),
-  camStop: () => ipcRenderer.invoke('cam-stop')
+  camStop: () => ipcRenderer.invoke('cam-stop'),
+  onPreview: cb => ipcRenderer.on('preview', (_, d) => cb(d))
 });

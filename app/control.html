@@ -1,49 +1,67 @@
-<!doctype html><meta charset="utf-8">
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>WebWiz</title>
 <style>
-body{font-family:Segoe UI,Arial;background:#1b1b1f;color:#eee;margin:0;padding:18px}
-input[type=text]{width:100%;box-sizing:border-box;padding:10px;font-size:14px;border-radius:6px;border:1px solid #444;background:#2a2a30;color:#fff}
-button{padding:9px 14px;margin:8px 6px 0 0;border:0;border-radius:6px;background:#3d6df2;color:#fff;font-size:14px;cursor:pointer}
-button.g{background:#444}
-button.r{background:#c0392b}
-label{margin-right:14px;font-size:13px}
-#msg{margin-top:12px;font-size:13px;color:#8fd18f;min-height:18px}
-small{color:#999}
-</style>
-<h3 style="margin:0 0 10px">WebWiz</h3>
-<input id="u" type="text" placeholder="Paste a YouTube link here" autofocus>
-<div style="margin-top:8px"><label>Mode: <select id="mode"><option value="auto">Auto (embed, falls back to watch page)</option><option value="watch">Watch page (best for live streams)</option><option value="embed">Embed only</option></select></label></div>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font-family:'Segoe UI',Inter,Arial,sans-serif;background:#f3f5f9;color:#1b2333;font-size:14px;display:flex;flex-direction:column;padding:18px 20px 16px;gap:16px}
+label.l{font-size:12px;font-weight:600;color:#46506a;display:block;margin-bottom:6px}
+.row{display:flex;gap:8px}
+input[type=text],select{height:40px;border:1px solid #aab3c7;border-radius:6px;padding:0 12px;font-size:14px;font-family:inherit;color:#1b2333;background:#fff}
+button{height:40px;padding:0 18px;border-radius:6px;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;border:1px solid #aab3c7;background:#fff;color:#1b2333}
+button.p{background:#1f5fd6;color:#fff;border:0}
+button.go{background:#17794a;color:#fff;border:0}
+button.no{background:#b3261e;color:#fff;border:0}
+#preview{width:598px;height:336px;background:#0c1220;border-radius:8px;overflow:hidden;flex:none;position:relative}
+#pv{width:100%;height:100%;object-fit:contain;display:block}
+#pvt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#d6deef;font-size:30px;font-weight:700}
+.foot{margin-top:auto;border-top:1px solid #d3d9e6;padding-top:12px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+#dot{width:10px;height:10px;border-radius:50%;background:#8a93a8;display:inline-block;margin-right:8px}
+#note{font-size:12px;color:#46506a;margin-top:3px;max-width:330px}
+</style></head><body>
 <div>
-<button onclick="go()">▶ Play</button>
-<button class="r" onclick="api.stop()">■ Stop</button>
-<button class="g" onclick="api.fullscreen()">Fullscreen</button>
+  <label class="l" for="link">YouTube link</label>
+  <div class="row">
+    <input id="link" type="text" style="flex:1" placeholder="Paste a YouTube link here" autofocus>
+    <button class="p" onclick="play()">&#9654; Play</button>
+    <button onclick="stopv()">Stop</button>
+  </div>
 </div>
-<div style="margin-top:12px">
-<button class="g" onclick="api.size(1280,720)">720p</button>
-<button class="g" onclick="api.size(1920,1080)">1080p</button>
-<button class="g" onclick="api.size(1080,1920)">Vertical 9:16</button>
+<div id="preview"><div id="pvt">Preview</div><img id="pv" alt="" style="display:none"></div>
+<div class="row" style="align-items:flex-end">
+  <div style="flex:1"><label class="l" for="aud">Audio output</label>
+    <select id="aud" style="width:100%" onchange="picked=true;api.audioSet(this.value)"><option value="">Default device</option></select></div>
+  <button onclick="loadAud(false)">Refresh</button>
+  <label style="height:40px;display:flex;align-items:center;gap:6px"><input type="checkbox" onchange="mon(this.checked)"> Hear on this PC</label>
 </div>
-<div style="margin-top:14px">
-<label><input type="checkbox" onchange="api.mute(this.checked)"> Mute</label>
-<label><input type="checkbox" onchange="api.ontop(this.checked)"> Always on top</label>
+<div class="foot">
+  <div><div style="font-size:13px;font-weight:600"><span id="dot"></span><span id="cs">Camera off</span></div>
+  <div id="note">Select "WebWiz Camera" as video and "CABLE Output" as audio in your other app</div></div>
+  <div class="row" style="flex:none"><button class="go" onclick="cam(true)">Start Camera</button><button class="no" onclick="cam(false)">Stop</button></div>
 </div>
-<div style="margin-top:16px;padding-top:12px;border-top:1px solid #444">
-<b>Audio Output</b> <small>(send sound to a device, e.g. CABLE Input)</small><br>
-<select id="aud" style="width:75%;margin-top:6px;padding:6px" onchange="api.audioSet(this.value)"><option value="">Default device</option></select>
-<button class="g" onclick="loadAud()">Refresh</button>
-<div id="amsg" style="margin-top:6px;font-size:13px;color:#ccc"></div>
-</div>
-<div style="margin-top:16px;padding-top:12px;border-top:1px solid #444">
-<b>Virtual Camera</b><br>
-<button onclick="cam(true)">Start Camera</button>
-<button class="r" onclick="cam(false)">Stop Camera</button>
-<div id="cmsg" style="margin-top:8px;font-size:13px;color:#ccc"></div>
-</div>
-<div id="msg"></div>
-<small>In OBS/vMix, capture the "WebWiz Output" window (not this Controls window). Keep that window visible (do not minimize) while the camera is on.</small>
 <script>
-const u=document.getElementById('u'),m=document.getElementById('msg');
-async function go(){const r=await api.play(u.value,document.getElementById('mode').value);m.style.color=r.ok?'#8fd18f':'#ff8080';m.textContent=r.msg}
-async function loadAud(){const s=document.getElementById('aud'),a=document.getElementById('amsg');const cur=s.value;const r=await api.audioList();a.textContent=r.msg;if(!r.ok)return;s.innerHTML='<option value="">Default device</option>';r.devices.forEach(d=>{if(d.id==='default'||d.id==='communications')return;const o=document.createElement('option');o.value=d.id;o.textContent=d.label;s.appendChild(o)});s.value=cur}
-async function cam(on){const c=document.getElementById('cmsg');c.textContent='Please wait...';const r=on?await api.camStart():await api.camStop();c.style.color=r.ok?'#8fd18f':'#ff8080';c.textContent=r.msg}
-u.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
-</script>
+const $=id=>document.getElementById(id);
+let picked=false;
+const note=(t,ok)=>{$('note').textContent=t;$('note').style.color=ok===false?'#b3261e':'#46506a'};
+api.onPreview(d=>{const i=$('pv');i.src=d;i.style.display='block';$('pvt').style.display='none'});
+async function mon(on){await api.monitor(on);note(on?'You can hear the audio on this PC. Camera audio is not affected.':'Speakers off. Camera audio still works.')}
+async function play(){const r=await api.play($('link').value);note(r.msg,r.ok);if(r.ok)setTimeout(()=>loadAud(true),5000)}
+async function stopv(){const r=await api.stop();note(r.msg)}
+async function loadAud(auto){
+  const r=await api.audioList();
+  if(!r.ok){if(!auto)note(r.msg,false);return}
+  const s=$('aud'),cur=s.value;
+  s.innerHTML='<option value="">Default device</option>';
+  r.devices.forEach(d=>{if(d.id==='default'||d.id==='communications')return;const o=document.createElement('option');o.value=d.id;o.textContent=d.label;s.appendChild(o)});
+  if(cur)s.value=cur;
+  else if(!picked){const o=[...s.options].find(o=>/^CABLE Input/i.test(o.textContent));if(o){s.value=o.value;picked=true;api.audioSet(o.value)}}
+  if(!auto)note(r.msg)
+}
+async function cam(on){
+  note('Please wait...');
+  const r=on?await api.camStart():await api.camStop();
+  $('dot').style.background=(on&&r.ok)?'#17794a':'#8a93a8';
+  $('cs').textContent=(on&&r.ok)?'Camera on: WebWiz Camera':'Camera off';
+  note(r.msg,r.ok);
+}
+$('link').addEventListener('keydown',e=>{if(e.key==='Enter')play()});
+</script></body></html>
