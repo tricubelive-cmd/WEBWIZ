@@ -1,25 +1,30 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>WebWiz</title>
 <style>
+:root{--bg:#f5f3fb;--card:#ffffff;--text:#1e1633;--muted:#5b5575;--border:#c9c2e0;--primary:#6d28d9;--btn:#ffffff;--btntext:#1e1633;--line:#ddd7ee;--accent:#fbbf24}
+:root[data-theme=dark]{--bg:#150f26;--card:#1f1738;--text:#ece8f8;--muted:#b4abd0;--border:#3d3260;--primary:#7c3aed;--btn:#261c45;--btntext:#ece8f8;--line:#33284f}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden}
-body{font-family:'Segoe UI',Inter,Arial,sans-serif;background:#f3f5f9;color:#1b2333;font-size:14px;display:flex;flex-direction:column;padding:18px 20px 16px;gap:16px}
-label.l{font-size:12px;font-weight:600;color:#46506a;display:block;margin-bottom:6px}
+body{font-family:'Segoe UI',Inter,Arial,sans-serif;background:var(--bg);color:var(--text);font-size:14px;display:flex;flex-direction:column;padding:16px 20px 16px;gap:16px}
+label.l{font-size:12px;font-weight:600;color:var(--muted);display:block;margin-bottom:6px}
 .row{display:flex;gap:8px}
-input[type=text],select{height:40px;border:1px solid #aab3c7;border-radius:6px;padding:0 12px;font-size:14px;font-family:inherit;color:#1b2333;background:#fff}
-button{height:40px;padding:0 18px;border-radius:6px;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;border:1px solid #aab3c7;background:#fff;color:#1b2333}
-button.p{background:#1f5fd6;color:#fff;border:0}
+input[type=text],select{height:40px;border:1px solid var(--border);border-radius:6px;padding:0 12px;font-size:14px;font-family:inherit;color:var(--text);background:var(--card)}
+button{height:40px;padding:0 18px;border-radius:6px;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;border:1px solid var(--border);background:var(--btn);color:var(--btntext)}
+button.p{background:var(--primary);color:#fff;border:0}
 button.go{background:#17794a;color:#fff;border:0}
 button.no{background:#b3261e;color:#fff;border:0}
-#preview{width:598px;height:336px;background:#0c1220;border-radius:8px;overflow:hidden;flex:none;position:relative}
+button.sm{height:24px;padding:0 10px;font-size:12px;font-weight:600}
+#preview{width:598px;height:336px;background:#1a1033;border-radius:8px;overflow:hidden;flex:none;position:relative;border:1px solid var(--line)}
 #pv{width:100%;height:100%;object-fit:contain;display:block}
-#pvt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#d6deef;font-size:30px;font-weight:700}
-.foot{margin-top:auto;border-top:1px solid #d3d9e6;padding-top:12px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+#pvt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#ece8f8;font-size:30px;font-weight:700}
+.foot{margin-top:auto;border-top:1px solid var(--line);padding-top:12px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 #dot{width:10px;height:10px;border-radius:50%;background:#8a93a8;display:inline-block;margin-right:8px}
-#note{font-size:12px;color:#46506a;margin-top:3px;max-width:330px}
+#note{font-size:12px;color:var(--muted);margin-top:3px;max-width:330px}
+.top{display:flex;align-items:center;justify-content:space-between;height:24px;margin-bottom:6px}
+.top label{margin:0}
 </style></head><body>
 <div>
-  <label class="l" for="link">YouTube link</label>
+  <div class="top"><label class="l" for="link">YouTube link</label><button class="sm" id="tbtn" onclick="toggleTheme()">Dark mode</button></div>
   <div class="row">
     <input id="link" type="text" style="flex:1" placeholder="Paste a YouTube link here" autofocus>
     <button class="p" onclick="play()">&#9654; Play</button>
@@ -41,7 +46,11 @@ button.no{background:#b3261e;color:#fff;border:0}
 <script>
 const $=id=>document.getElementById(id);
 let picked=false;
-const note=(t,ok)=>{$('note').textContent=t;$('note').style.color=ok===false?'#b3261e':'#46506a'};
+const note=(t,ok)=>{$('note').textContent=t;$('note').style.color=ok===false?'#e5484d':''};
+function setTheme(t){document.documentElement.setAttribute('data-theme',t);$('tbtn').textContent=t==='dark'?'Light mode':'Dark mode';try{localStorage.setItem('ww-theme',t)}catch(e){}api.theme(t)}
+function toggleTheme(){setTheme(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark')}
+let saved='light';try{saved=localStorage.getItem('ww-theme')||'light'}catch(e){}
+setTheme(saved);
 api.onPreview(d=>{const i=$('pv');i.src=d;i.style.display='block';$('pvt').style.display='none'});
 async function mon(on){await api.monitor(on);note(on?'You can hear the audio on this PC. Camera audio is not affected.':'Speakers off. Camera audio still works.')}
 async function play(){const r=await api.play($('link').value);note(r.msg,r.ok);if(r.ok)setTimeout(()=>loadAud(true),5000)}
@@ -59,7 +68,7 @@ async function loadAud(auto){
 async function cam(on){
   note('Please wait...');
   const r=on?await api.camStart():await api.camStop();
-  $('dot').style.background=(on&&r.ok)?'#17794a':'#8a93a8';
+  $('dot').style.background=(on&&r.ok)?'#2fbf71':'#8a93a8';
   $('cs').textContent=(on&&r.ok)?'Camera on: WebWiz Camera':'Camera off';
   note(r.msg,r.ok);
 }

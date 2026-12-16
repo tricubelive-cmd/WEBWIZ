@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('api', {
   play: u => ipcRenderer.invoke('play', u),
   stop: () => ipcRenderer.invoke('stop'),
+  theme: t => ipcRenderer.invoke('theme', t),
   monitor: m => ipcRenderer.invoke('monitor', m),
   audioList: () => ipcRenderer.invoke('audio-list'),
   audioSet: id => ipcRenderer.invoke('audio-set', id),

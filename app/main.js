@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, nativeTheme } = require('electron');
 const path = require('path');
 const cam = require('./cam');
 
@@ -12,8 +12,8 @@ let watchMode = false, sinkId = null, monitor = false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const BLANK = 'data:text/html;charset=utf-8,' + encodeURIComponent(
-  '<body style="margin:0;background:#0c1220;color:#d6deef;font-family:Segoe UI,Arial;display:flex;align-items:center;justify-content:center;height:100vh;text-align:center">' +
-  '<div><div style="font-size:64px;font-weight:700">WebWiz</div><div style="font-size:24px;margin-top:10px;color:#aebbd6">Paste a YouTube link and press Play</div></div></body>');
+  '<body style="margin:0;background:#1a1033;color:#ece8f8;font-family:Segoe UI,Arial;display:flex;align-items:center;justify-content:center;height:100vh;text-align:center">' +
+  '<div><div style="font-size:64px;font-weight:700">WebWiz</div><div style="font-size:24px;margin-top:10px;color:#b4abd0">Paste a YouTube link and press Play</div></div></body>');
 
 function parseId(input) {
   input = (input || '').trim();
@@ -91,9 +91,10 @@ function createPlayer() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 640, height: 620, useContentSize: true,
+    width: 640, height: 630, useContentSize: true,
+    icon: path.join(__dirname, 'icon.ico'),
     resizable: false, maximizable: false, title: 'WebWiz',
-    backgroundColor: '#f3f5f9',
+    backgroundColor: '#f5f3fb',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false }
   });
   win.setMenuBarVisibility(false);
@@ -150,15 +151,22 @@ ipcMain.handle('play', async (_, url) => {
   wc.loadURL(`https://www.youtube.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&playsinline=1`,
     { httpReferrer: 'https://www.youtube.com/' }).catch(() => {});
 
-  // if embedding is blocked (many live streams), fall back to the normal watch page
-  setTimeout(async () => {
+  // if embedding is blocked (error 152/153, common for live streams), switch to the normal watch page
+  const watchUrl = 'https://www.youtube.com/watch?v=' + id;
+  const check = async () => {
     try {
-      if (!player || player.isDestroyed()) return;
-      const bad = await wc.executeJavaScript(
-        `!!(document.querySelector('.ytp-error')||document.querySelector('.ytp-error-content-wrap'))`);
-      if (bad) loadWatch('https://www.youtube.com/watch?v=' + id);
-    } catch (e) { loadWatch('https://www.youtube.com/watch?v=' + id); }
-  }, 3500);
+      if (!player || player.isDestroyed() || watchMode) return;
+      const bad = await wc.executeJavaScript(`(function(){
+        if(location.pathname.indexOf('/embed/')!==0) return false;
+        var t=(document.body&&document.body.innerText)||'';
+        return !!document.querySelector('.ytp-error,.ytp-error-content-wrap') ||
+          /Error code|video is unavailable|Video unavailable|Watch video on YouTube/i.test(t);
+      })()`);
+      if (bad) loadWatch(watchUrl);
+    } catch (e) { if (!watchMode) loadWatch(watchUrl); }
+  };
+  setTimeout(check, 3000);
+  setTimeout(check, 6000);
   return { ok: true, msg: 'Playing: ' + id };
 });
 
@@ -196,3 +204,9 @@ ipcMain.handle('audio-set', async (_, id) => {
 
 ipcMain.handle('cam-start', () => cam.start(() => player));
 ipcMain.handle('cam-stop', () => { cam.stop(); return { ok: true, msg: 'Camera stopped.' }; });
+
+ipcMain.handle('theme', (_, t) => {
+  const dark = t === 'dark';
+  nativeTheme.themeSource = dark ? 'dark' : 'light';
+  if (win && !win.isDestroyed()) win.setBackgroundColor(dark ? '#150f26' : '#f5f3fb');
+});
